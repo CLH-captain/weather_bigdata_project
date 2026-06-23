@@ -1,0 +1,42 @@
+# IDE / 工具
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.specstory/
+.cursorindexingignore
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.env
+!.env.example
+*.log
+
+# 前端
+frontend/node_modules/
+frontend/dist/
+frontend/dist-ssr/
+frontend/*.local
+
+# 爬虫产出（本地保留，不纳入版本库）
+crawler/logs/
+crawler/backup/
+crawler/data_output/
+
+# 大数据 staging（本地生成，不纳入版本库）
+data/
+legacy/hadoop/config.env
+hive_vm_scripts.tar
+spark_vm_scripts.tar
+bigdata_scripts.tar
+project_scripts.tar
+
+# 模型文件（可通过 scripts/retrain_model.py 重新生成）
+backend/models/*.pkl
+
+# 系统文件
+.DS_Store
+Thumbs.db

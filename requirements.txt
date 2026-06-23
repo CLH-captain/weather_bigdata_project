@@ -1,0 +1,15 @@
+# Unified Python deps (backend + crawler)
+Flask==3.0.0
+Flask-CORS==4.0.0
+mysql-connector-python==8.0.33
+PyMySQL==1.1.0
+pandas==2.1.4
+numpy==1.26.4
+scikit-learn==1.3.2
+joblib==1.3.2
+PyJWT==2.9.0
+bcrypt==4.1.2
+requests==2.31.0
+beautifulsoup4==4.12.2
+lxml==4.9.3
+python-dateutil==2.8.2
