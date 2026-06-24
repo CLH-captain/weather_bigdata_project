@@ -1430,14 +1430,46 @@ def get_warnings():
     try:
         mode = request.args.get('mode', 'history')
         if mode == 'forecast':
+            from services.fed_stgnn_service import build_forecast_warnings, get_meta, service_ok
+
+            if not service_ok():
+                return jsonify({
+                    'status': 'error',
+                    'mode': 'forecast',
+                    'message': 'Fed_STGNN 预测文件未就绪，请先运行 ml/run_fed_stgnn.py',
+                }), 503
+
+            city = request.args.get('city', '').strip()
+            warning_type = request.args.get('type', '').strip()
+            level = request.args.get('level', '').strip()
+            start = request.args.get('start', '').strip()
+            end = request.args.get('end', '').strip()
+            page = max(int(request.args.get('page', 1)), 1)
+            page_size = min(max(int(request.args.get('page_size', 15)), 1), 50)
+            raw_limit = request.args.get('limit')
+            limit = min(max(int(raw_limit), 1), 500) if raw_limit is not None else None
+
+            result = build_forecast_warnings(
+                city=city, warning_type=warning_type, level=level,
+                start=start, end=end, page=page, page_size=page_size, limit=limit,
+            )
+            meta = get_meta()
+            type_options = [{'value': k, 'label': v['label']} for k, v in TYPE_META.items()]
+            level_options = [{'value': k, 'label': v['label']} for k, v in LEVEL_META.items()]
+
             return jsonify({
                 'status': 'success',
                 'mode': 'forecast',
-                'data': [],
-                'stats': {'total': 0, 'by_level': {}, 'by_type': {}},
-                'message': '预测预警功能开发中，待 7 天预报模型接入后开放',
-                'spark_pipeline': True,
-                'tech_stack': ['Spark ML 预测', 'MySQL ADS 层'],
+                'data': result['items'],
+                'stats': result['stats'],
+                'total': result['total'],
+                'pagination': result['pagination'],
+                'pred_date_range': result['pred_date_range'],
+                'model': 'Fed_STGNN',
+                'tech_note': '预测预警：Fed_STGNN 气象/空气 h1 预测 → warning_rules 规则引擎',
+                'fed_stgnn_meta': meta,
+                'type_options': type_options,
+                'level_options': level_options,
             })
 
         city = request.args.get('city', '').strip()

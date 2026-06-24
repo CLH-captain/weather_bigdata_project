@@ -4,8 +4,10 @@
       <router-link to="/dashboard" class="back">← 返回大屏</router-link>
       <h2>⚠️ 预警中心</h2>
       <div class="nav-badge">
-        <span class="spark-tag">⚡ Spark 极端事件检测</span>
-        <span class="mysql-tag">MySQL 实况融合</span>
+        <span v-if="tab === 'history'" class="spark-tag">⚡ Spark 极端事件检测</span>
+        <span v-if="tab === 'history'" class="mysql-tag">MySQL 实况融合</span>
+        <span v-if="tab === 'forecast'" class="fed-tag">🧠 Fed_STGNN 预测</span>
+        <span v-if="tab === 'forecast'" class="rule-tag">规则引擎后处理</span>
       </div>
     </nav>
 
@@ -15,7 +17,6 @@
       </button>
       <button :class="{ active: tab === 'forecast' }" @click="switchTab('forecast')">
         🔮 未来预测预警
-        <span class="soon">待接入</span>
       </button>
     </div>
 
@@ -102,23 +103,82 @@
       </div>
     </div>
 
-    <!-- 未来预测占位 -->
-    <div v-else class="content forecast-placeholder">
-      <div class="fp-card">
-        <div class="fp-icon">🔮</div>
-        <h3>未来预测预警 · 开发中</h3>
-        <p>{{ forecastMessage }}</p>
-        <ul class="fp-list">
-          <li>基于 Spark ML 7 天温度/降水预测</li>
-          <li>结合 <code>ads_weather_forecast_7d</code> 风险等级自动推送</li>
-          <li>与历史预警联动，形成「回顾 + 前瞻」完整闭环</li>
-        </ul>
-        <div class="fp-tags">
-          <span>⚡ Spark</span>
-          <span>🤖 GradientBoosting</span>
-          <span>📊 MySQL ADS</span>
+    <!-- 未来预测预警（Fed_STGNN） -->
+    <div v-else class="content">
+      <p v-if="techNote" class="tech-note">{{ techNote }}</p>
+      <p v-if="predRange.max" class="tech-note forecast-range">
+        预测数据范围 {{ predRange.min }} ~ {{ predRange.max }} · {{ predRange.horizon }}
+      </p>
+
+      <div class="stats-row" v-if="stats.total">
+        <div class="stat-chip total">共 {{ stats.total }} 条</div>
+        <div class="stat-chip red" v-if="stats.by_level?.red">🔴 {{ stats.by_level.red }}</div>
+        <div class="stat-chip orange" v-if="stats.by_level?.orange">🟠 {{ stats.by_level.orange }}</div>
+        <div class="stat-chip yellow" v-if="stats.by_level?.yellow">🟡 {{ stats.by_level.yellow }}</div>
+        <div class="stat-chip blue" v-if="stats.by_level?.blue">🔵 {{ stats.by_level.blue }}</div>
+      </div>
+
+      <div class="filter-bar">
+        <select v-model="filters.city" @change="onFilterChange" class="sel">
+          <option value="">全部城市</option>
+          <option v-for="c in cities" :key="c" :value="c">{{ c }}</option>
+        </select>
+        <select v-model="filters.type" @change="onFilterChange" class="sel">
+          <option value="">全部类型</option>
+          <option v-for="t in typeOptions" :key="t.value" :value="t.value">{{ t.label }}</option>
+        </select>
+        <select v-model="filters.level" @change="onFilterChange" class="sel">
+          <option value="">全部等级</option>
+          <option v-for="l in levelOptions" :key="l.value" :value="l.value">{{ l.label }}</option>
+        </select>
+        <input v-model="filters.start" type="date" class="sel date-inp" @change="onFilterChange" />
+        <span class="date-sep">至</span>
+        <input v-model="filters.end" type="date" class="sel date-inp" @change="onFilterChange" />
+        <button class="btn-reset" @click="resetFilters">重置</button>
+      </div>
+
+      <div class="warn-grid">
+        <div
+          v-for="w in warnings"
+          :key="w.uid || w.id"
+          class="warn-card"
+          :class="w.level_css"
+        >
+          <div class="wc-head">
+            <span class="wc-icon">{{ w.icon }}</span>
+            <span class="wc-city">{{ w.city }}</span>
+            <span class="wc-date">{{ w.date }}</span>
+          </div>
+          <div class="wc-title">{{ w.title }}</div>
+          <div class="wc-msg">{{ w.message }}</div>
+          <div class="wc-stats">
+            <span v-if="w.metrics?.max_temp != null">🌡 {{ w.metrics.max_temp }}° / {{ w.metrics.min_temp }}°</span>
+            <span v-if="w.metrics?.precipitation">🌧 {{ w.metrics.precipitation }}mm</span>
+            <span v-if="w.metrics?.humidity">💧 {{ w.metrics.humidity }}%</span>
+            <span v-if="w.metrics?.wind_speed_ms">💨 {{ w.metrics.wind_speed_ms }}m/s</span>
+            <span v-if="w.metrics?.aqi">😷 AQI {{ w.metrics.aqi }}</span>
+            <span v-if="w.metrics?.pm25">PM2.5 {{ w.metrics.pm25 }}</span>
+          </div>
+          <p class="wc-detail">{{ w.detail }}</p>
+          <div class="wc-foot">
+            <span class="wc-badge" :class="'badge-' + w.level">{{ w.level_label }} · {{ w.warning_type_label }}</span>
+            <span class="wc-source">{{ w.source_tag || 'Fed_STGNN·预测' }}</span>
+          </div>
         </div>
-        <router-link to="/prediction" class="fp-link">先去看看预测模块 →</router-link>
+      </div>
+
+      <div v-if="loading" class="loading">加载中...</div>
+      <div v-if="!loading && warnings.length === 0" class="empty">✅ 当前筛选条件下暂无预测预警</div>
+
+      <div v-if="!loading && pagination.total > 0" class="pager">
+        <button class="pager-btn" :disabled="pagination.page <= 1" @click="goPage(pagination.page - 1)">上一页</button>
+        <div class="pager-jump-wrap">
+          <span class="pager-label">第</span>
+          <input v-model="jumpPage" type="text" inputmode="numeric" class="pager-inp" @keyup.enter="jumpToPage" />
+          <span class="pager-label">/ {{ pagination.total_pages }} 页</span>
+          <button type="button" class="pager-jump-btn" @click="jumpToPage">跳转</button>
+        </div>
+        <button class="pager-btn" :disabled="pagination.page >= pagination.total_pages" @click="goPage(pagination.page + 1)">下一页</button>
       </div>
     </div>
   </div>
@@ -139,7 +199,7 @@ const typeOptions = ref([])
 const levelOptions = ref([])
 const techNote = ref('')
 const sparkCount = ref(0)
-const forecastMessage = ref('预测预警功能开发中，待 7 天预报模型接入后开放')
+const predRange = ref({ min: '', max: '', horizon: '' })
 const currentPage = ref(1)
 const jumpPage = ref('1')
 const pagination = ref({ page: 1, page_size: PAGE_SIZE, total: 0, total_pages: 1 })
@@ -186,14 +246,14 @@ const fetchWarnings = async () => {
 
 const onFilterChange = () => {
   currentPage.value = 1
-  fetchWarnings()
+  fetchActive()
 }
 
 const goPage = (p) => {
   if (p < 1 || p > pagination.value.total_pages || p === currentPage.value) return
   currentPage.value = p
   jumpPage.value = String(p)
-  fetchWarnings()
+  fetchActive()
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
@@ -205,17 +265,40 @@ const jumpToPage = () => {
   jumpPage.value = String(p)
   if (p !== currentPage.value) {
     currentPage.value = p
-    fetchWarnings()
+    fetchActive()
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 }
 
-const fetchForecastPlaceholder = async () => {
+const fetchForecastWarnings = async () => {
+  loading.value = true
   try {
-    const res = await axios.get('/api/data/warnings', { params: { mode: 'forecast' } })
-    if (res.data.message) forecastMessage.value = res.data.message
-  } catch (e) {}
+    const params = { mode: 'forecast', page: currentPage.value, page_size: PAGE_SIZE }
+    if (filters.city) params.city = filters.city
+    if (filters.type) params.type = filters.type
+    if (filters.level) params.level = filters.level
+    if (filters.start) params.start = filters.start
+    if (filters.end) params.end = filters.end
+    const res = await axios.get('/api/data/warnings', { params })
+    if (res.data.status === 'success') {
+      warnings.value = res.data.data || []
+      stats.value = res.data.stats || { total: 0, by_level: {}, by_type: {} }
+      pagination.value = res.data.pagination || { page: 1, page_size: PAGE_SIZE, total: 0, total_pages: 1 }
+      currentPage.value = pagination.value.page
+      jumpPage.value = String(pagination.value.page)
+      typeOptions.value = res.data.type_options || []
+      levelOptions.value = res.data.level_options || []
+      techNote.value = res.data.tech_note || ''
+      predRange.value = res.data.pred_date_range || { min: '', max: '', horizon: '' }
+    }
+  } catch (e) {
+    console.error(e)
+    warnings.value = []
+  }
+  loading.value = false
 }
+
+const fetchActive = () => (tab.value === 'history' ? fetchWarnings() : fetchForecastWarnings())
 
 const fetchCities = async () => {
   try {
@@ -226,8 +309,10 @@ const fetchCities = async () => {
 
 const switchTab = (t) => {
   tab.value = t
+  currentPage.value = 1
+  jumpPage.value = '1'
   if (t === 'history') fetchWarnings()
-  else fetchForecastPlaceholder()
+  else fetchForecastWarnings()
 }
 
 const resetFilters = () => {
@@ -237,7 +322,7 @@ const resetFilters = () => {
   filters.start = ''
   filters.end = ''
   currentPage.value = 1
-  fetchWarnings()
+  fetchActive()
 }
 
 onMounted(() => {
@@ -254,9 +339,13 @@ onMounted(() => {
 .back:hover{color:#a5f3fc}
 .nav h2{font-size:1.2rem;font-weight:700}
 .nav-badge{display:flex;gap:.5rem;flex-wrap:wrap}
-.spark-tag,.mysql-tag{font-size:.65rem;padding:.25rem .55rem;border-radius:.35rem;font-weight:600}
+.spark-tag,.mysql-tag,.fed-tag,.rule-tag{font-size:.65rem;padding:.25rem .55rem;border-radius:.35rem;font-weight:600}
 .spark-tag{background:rgba(139,92,246,0.15);color:#c4b5fd;border:1px solid rgba(139,92,246,0.35)}
 .mysql-tag{background:rgba(6,182,212,0.12);color:#67e8f9;border:1px solid rgba(6,182,212,0.3)}
+.fed-tag{background:rgba(16,185,129,0.12);color:#6ee7b7;border:1px solid rgba(16,185,129,0.35)}
+.rule-tag{background:rgba(245,158,11,0.12);color:#fcd34d;border:1px solid rgba(245,158,11,0.3)}
+.forecast-range{border-left-color:rgba(16,185,129,0.5)!important;background:rgba(16,185,129,0.06)!important}
+.wc-source{font-size:.62rem;color:#64748b;margin-left:auto}
 
 .tabs{display:flex;gap:.5rem;padding:.75rem 1.5rem 0}
 .tabs button{padding:.55rem 1.1rem;background:rgba(15,23,42,0.7);border:1px solid rgba(255,255,255,0.08);border-radius:.5rem .5rem 0 0;color:#64748b;font-size:.85rem;cursor:pointer;transition:all .2s;display:flex;align-items:center;gap:.4rem}

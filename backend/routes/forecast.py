@@ -506,11 +506,30 @@ def get_meta():
 def forecast_7d():
     try:
         city = request.args.get('city', '上海')
+        model = request.args.get('model', 'gbr').strip().lower()
+        if model in ('fed_stgnn', 'stgnn', 'fed'):
+            from services.fed_stgnn_service import get_stgnn_7d_forecast, service_ok as stgnn_ok
+            if not stgnn_ok():
+                return jsonify({'status': 'error', 'message': 'Fed_STGNN 预测未就绪'}), 503
+            payload = get_stgnn_7d_forecast(city)
+            if not payload:
+                return jsonify({'status': 'error', 'message': f'城市 {city} 无 Fed_STGNN 预测'}), 404
+            return jsonify({'status': 'success', **payload}), 200
+
         payload, err = _predict_days(city, days=7)
         if err:
             code = 500 if '模型未加载' in err else 400
             return jsonify({'status': 'error', 'message': err}), code
         return jsonify(payload), 200
+    except Exception as e:
+        return jsonify({'status': 'error', 'message': str(e)}), 500
+
+
+@bp.route('/stgnn/meta', methods=['GET'])
+def stgnn_meta():
+    try:
+        from services.fed_stgnn_service import get_meta
+        return jsonify({'status': 'success', 'data': get_meta()}), 200
     except Exception as e:
         return jsonify({'status': 'error', 'message': str(e)}), 500
 
@@ -532,6 +551,16 @@ def forecast_3d():
 def forecast_report():
     try:
         city = request.args.get('city', '上海')
+        model = request.args.get('model', 'gbr').strip().lower()
+        if model in ('fed_stgnn', 'stgnn', 'fed'):
+            from services.fed_stgnn_service import build_stgnn_report, service_ok as stgnn_ok
+            if not stgnn_ok():
+                return jsonify({'status': 'error', 'message': 'Fed_STGNN 预测未就绪'}), 503
+            report = build_stgnn_report(city)
+            if not report:
+                return jsonify({'status': 'error', 'message': f'城市 {city} 无 Fed_STGNN 预测'}), 404
+            return jsonify({'status': 'success', 'data': report}), 200
+
         days = int(request.args.get('days', '7'))
         days = max(3, min(days, 7))
         payload, err = _predict_days(city, days=days)

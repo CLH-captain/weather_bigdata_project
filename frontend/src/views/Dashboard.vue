@@ -334,7 +334,7 @@ const sysStatus = ref([
   { name: 'MySQL数据库', ok: false },
   { name: '和风天气 API', ok: false },
   { name: 'Ollama AI', ok: false },
-  { name: '天气预报', ok: false },
+  { name: 'Fed_STGNN 预报', ok: false },
 ])
 const quickStats = ref([])
 const modules = [
@@ -505,7 +505,7 @@ const checkSystemStatus = async () => {
     sysStatus.value[0].ok = d.backend !== false
     sysStatus.value[1].ok = !!d.mysql
     sysStatus.value[2].ok = !!d.qweather?.ok
-    sysStatus.value[4].ok = !!d.weather_forecast
+    sysStatus.value[4].ok = !!d.fed_stgnn || !!d.weather_forecast
   } catch {
     sysStatus.value[0].ok = false
     sysStatus.value[1].ok = false
@@ -915,7 +915,7 @@ function fcBarStyle(d) {
 const loadForecastPanel = async () => {
   fcLoading.value = true
   try {
-    const res = await axios.get(`/api/forecast/7d?city=${encodeURIComponent(fcCity.value)}`)
+    const res = await axios.get(`/api/forecast/7d?city=${encodeURIComponent(fcCity.value)}&model=fed_stgnn`)
     if (res.data.status !== 'success' || !res.data.data?.length) {
       fcDays.value = []
       return

@@ -69,6 +69,14 @@ def _forecast_service_ok():
     return forecast.service_ok()
 
 
+def _fed_stgnn_ok():
+    try:
+        from services.fed_stgnn_service import service_ok
+        return service_ok()
+    except Exception:
+        return False
+
+
 @app.route('/api/health', methods=['GET'])
 def health():
     payload = {
@@ -76,6 +84,7 @@ def health():
         'mysql': False,
         'qweather': realtime.probe_qweather(),
         'weather_forecast': _forecast_service_ok(),
+        'fed_stgnn': _fed_stgnn_ok(),
     }
     try:
         conn = mysql.connector.connect(**DB_CONFIG)

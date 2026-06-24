@@ -117,10 +117,21 @@ data/hive_export + spark_export → import_bigdata_exports.py → ads_* 表
 4. **模型融合与优化** — 集成学习 / 超参优化
 5. **系统与报告** — Web 预警展示 + 课程设计报告
 
+### ML 流水线（气象 37 城 + 空气 42 城 + 7+1 模型）
+
+```powershell
+python ml/run_pipeline.py
+python ml/run_pipeline.py --skip-build --max-train-rows 50000   # 加速训练
+```
+
+详见 [ml/README.md](ml/README.md)。
+
 ## 项目状态
 
 - ✅ 数据仓库、MySQL 入库、Web 可视化平台（继承自 Hadoop 期末作业）
 - ✅ 项目目录已整理，Hadoop VM 流水线归档至 `legacy/hadoop/`
+- ✅ 品牌/UI 更新为「智域天图」
+- ✅ ML 第一阶段：EDA + 图构建 + LR/RF 基线（见 `ml/`）
 - 🔲 ST-GNN 灾害预警模型（待开发）
 - 🔲 联邦学习训练框架（待开发）
-- 🔲 品牌/UI/文档全面更新（待开发）
+- 🔲 课程设计报告（待编写）

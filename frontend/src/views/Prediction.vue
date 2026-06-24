@@ -27,7 +27,7 @@
         <aside class="side-panel">
           <div class="panel-block">
             <div class="city-title">{{ city }}</div>
-            <div class="sub">基准日 {{ baseDate }} · 21日混合窗口 · GBR v4.1</div>
+            <div class="sub">基准日 {{ baseDate }} · Fed_STGNN · GRU+GraphSAGE+联邦学习</div>
             <div class="hero-temp">
               <span class="big">{{ forecast7[0]?.max ?? '—' }}</span>
               <span class="unit">°C</span>
@@ -52,10 +52,10 @@
             <div class="block-title">🧠 模型信息</div>
             <div class="model-line"><span class="dot"></span>{{ meta?.model_type }} {{ meta?.model_version }}</div>
             <div class="metric-grid">
-              <div class="metric"><span>MAE↑</span><b>{{ meta?.mae_max?.toFixed(2) }}°C</b></div>
-              <div class="metric"><span>MAE↓</span><b>{{ meta?.mae_min?.toFixed(2) }}°C</b></div>
-              <div class="metric"><span>R²↑</span><b>{{ meta?.r2_max?.toFixed(3) }}</b></div>
-              <div class="metric"><span>R²↓</span><b>{{ meta?.r2_min?.toFixed(3) }}</b></div>
+              <div class="metric"><span>MAE↑</span><b>{{ fmtMetric(meta?.mae_max) }}°C</b></div>
+              <div class="metric"><span>MAE↓</span><b>{{ fmtMetric(meta?.mae_min) }}°C</b></div>
+              <div class="metric"><span>灾害 F1</span><b>{{ fmtMetric(meta?.disaster_f1, 4) }}</b></div>
+              <div class="metric"><span>降水 MAE</span><b>{{ fmtMetric(meta?.precip_prob_mae, 3) }}</b></div>
             </div>
           </div>
         </aside>
@@ -64,7 +64,7 @@
         <section class="list-panel">
           <div class="panel-head">
             <span>📅 未来 7 日预测明细</span>
-            <span class="hint">基于 MySQL 历史序列 · 在线推理</span>
+            <span class="hint">Fed_STGNN 离线预测 · 37 城气象图网络</span>
           </div>
           <div class="forecast-list">
             <div
@@ -96,13 +96,9 @@
         </section>
       </div>
 
-      <!-- 双图表 -->
+      <!-- 7 日图表 -->
       <div class="charts-row">
-        <div class="chart-card">
-          <div class="card-title">📈 {{ city }} · 3 日温度 & 降雨预测</div>
-          <div :key="'c3-' + city" ref="chart3Ref" class="chart-box"></div>
-        </div>
-        <div class="chart-card">
+        <div class="chart-card chart-full">
           <div class="card-title">📈 {{ city }} · 7 日温度 & 降雨预测</div>
           <div :key="'c7-' + city" ref="chart7Ref" class="chart-box"></div>
         </div>
@@ -131,7 +127,7 @@
     <div v-else class="empty-state">
       <div class="empty-icon">📡</div>
       <p>{{ errorMsg || '暂无预测数据' }}</p>
-      <p class="empty-sub">请确认该城市 MySQL 中有连续 7 天气象记录</p>
+      <p class="empty-sub">请确认 Fed_STGNN 预测 CSV 已生成且后端已加载</p>
     </div>
   </div>
 </template>
@@ -143,7 +139,6 @@ import * as echarts from 'echarts'
 
 const city = ref('上海')
 const cities = ref([])
-const forecast3 = ref([])
 const forecast7 = ref([])
 const report = ref(null)
 const meta = ref(null)
@@ -153,9 +148,7 @@ const recentMin = ref(null)
 const recentAvgAqi = ref(null)
 const loading = ref(false)
 const errorMsg = ref('')
-const chart3Ref = ref(null)
 const chart7Ref = ref(null)
-let chart3 = null
 let chart7 = null
 
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
@@ -235,6 +228,11 @@ const riskClass = computed(() => {
   if (r === '中') return 'risk-mid'
   return 'risk-low'
 })
+
+function fmtMetric(v, digits = 2) {
+  if (v == null || Number.isNaN(Number(v))) return '—'
+  return Number(v).toFixed(digits)
+}
 
 function formatNum(n) {
   if (!n) return '—'
@@ -398,22 +396,13 @@ function buildChartOption(days, title) {
 
 function renderCharts() {
   const run = () => {
-    if (chart3Ref.value && forecast3.value.length) {
-      if (chart3) {
-        chart3.dispose()
-        chart3 = null
-      }
-      chart3 = echarts.init(chart3Ref.value)
-      chart3.setOption(buildChartOption(forecast3.value, '短期 3 日'), true)
-      chart3.resize()
-    }
     if (chart7Ref.value && forecast7.value.length) {
       if (chart7) {
         chart7.dispose()
         chart7 = null
       }
       chart7 = echarts.init(chart7Ref.value)
-      chart7.setOption(buildChartOption(forecast7.value, '中期 7 日'), true)
+      chart7.setOption(buildChartOption(forecast7.value, 'Fed_STGNN 7 日'), true)
       chart7.resize()
     }
   }
@@ -430,32 +419,28 @@ const loadAll = async () => {
   loading.value = true
   errorMsg.value = ''
   try {
-    const [r3, r7, rMeta, rReport] = await Promise.all([
-      axios.get(`/api/forecast/3d?city=${encodeURIComponent(city.value)}`),
-      axios.get(`/api/forecast/7d?city=${encodeURIComponent(city.value)}`),
-      axios.get('/api/forecast/meta'),
-      axios.get(`/api/forecast/report?city=${encodeURIComponent(city.value)}&days=7`),
+    const [r7, rMeta, rReport] = await Promise.all([
+      axios.get(`/api/forecast/7d?city=${encodeURIComponent(city.value)}&model=fed_stgnn`),
+      axios.get('/api/forecast/stgnn/meta'),
+      axios.get(`/api/forecast/report?city=${encodeURIComponent(city.value)}&model=fed_stgnn`),
     ])
 
     if (r7.data.status !== 'success' || !r7.data.data?.length) {
-      forecast3.value = []
       forecast7.value = []
       errorMsg.value = r7.data.message || '推理失败'
       return
     }
 
-    forecast3.value = mapDays(r3.data.data || [])
     forecast7.value = mapDays(r7.data.data)
     baseDate.value = r7.data.base_date || '-'
     recentMax.value = r7.data.recent?.latest_max ?? null
     recentMin.value = r7.data.recent?.latest_min ?? null
     recentAvgAqi.value = r7.data.recent?.avg_aqi_7d ?? null
 
-    if (rMeta.data.status === 'success') meta.value = rMeta.data.data
+    if (rMeta.data.status === 'success') meta.value = rMeta.data.data || { model: 'Fed_STGNN' }
     if (rReport.data.status === 'success') report.value = rReport.data.data
   } catch (e) {
     console.error(e)
-    forecast3.value = []
     forecast7.value = []
     errorMsg.value = e.response?.data?.message || '加载失败，请确认后端已重启'
   } finally {
@@ -469,7 +454,6 @@ watch(city, () => {
 })
 
 const onResize = () => {
-  chart3?.resize()
   chart7?.resize()
 }
 
@@ -484,7 +468,6 @@ onMounted(async () => {
 
 onUnmounted(() => {
   window.removeEventListener('resize', onResize)
-  chart3?.dispose()
   chart7?.dispose()
 })
 </script>
@@ -578,8 +561,9 @@ onUnmounted(() => {
 .fill{position:absolute;left:0;right:0;background:linear-gradient(90deg,#06b6d4,#8b5cf6);border-radius:3px}
 .fc-avg{font-size:.78rem;font-weight:700;text-align:center;color:#a78bfa}
 
-.charts-row{display:grid;grid-template-columns:1fr 1fr;gap:1rem;padding:0 1.5rem;margin-top:.5rem}
+.charts-row{display:grid;grid-template-columns:1fr;gap:1rem;padding:0 1.5rem;margin-top:.5rem}
 .chart-card{background:rgba(15,23,42,0.75);border:1px solid rgba(6,182,212,0.12);border-radius:.75rem;padding:1rem}
+.chart-full{max-width:100%}
 .card-title{font-size:.85rem;font-weight:600;color:#94a3b8;margin-bottom:.5rem}
 .chart-box{height:360px;width:100%;min-height:360px}
 

@@ -37,6 +37,9 @@ project_scripts.tar
 # 模型文件（可通过 scripts/retrain_model.py 重新生成）
 backend/models/*.pkl
 
+# ML 实验输出（本地生成）
+ml/outputs/
+
 # 系统文件
 .DS_Store
 Thumbs.db
